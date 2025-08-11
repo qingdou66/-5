@@ -1,0 +1,865 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>数独游戏</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css" rel="stylesheet">
+    
+    <!-- 配置Tailwind自定义颜色和字体 -->
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#3B82F6',
+                        secondary: '#10B981',
+                        danger: '#EF4444',
+                        neutral: '#F3F4F6',
+                        'neutral-dark': '#9CA3AF',
+                        'sudoku-border': '#6B7280',
+                        'sudoku-thick': '#1F2937'
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', 'sans-serif'],
+                    },
+                }
+            }
+        }
+    </script>
+    
+    <style type="text/tailwindcss">
+        @layer utilities {
+            .content-auto {
+                content-visibility: auto;
+            }
+            .sudoku-cell {
+                @apply w-12 h-12 md:w-14 md:h-14 flex items-center justify-center text-xl md:text-2xl font-medium border border-sudoku-border transition-all duration-200;
+            }
+            .sudoku-cell-thick-right {
+                @apply border-r-2 border-sudoku-thick;
+            }
+            .sudoku-cell-thick-bottom {
+                @apply border-b-2 border-sudoku-thick;
+            }
+            .number-key {
+                @apply w-12 h-12 md:w-14 md:h-14 rounded-lg flex items-center justify-center text-xl md:text-2xl font-bold bg-primary text-white cursor-pointer transition-all duration-200 hover:bg-primary/80 active:scale-95;
+            }
+            .difficulty-btn {
+                @apply px-4 py-2 rounded-md text-white font-medium transition-all duration-200;
+            }
+            .control-btn {
+                @apply px-4 py-2 rounded-md bg-neutral hover:bg-neutral-dark hover:text-white transition-all duration-200;
+            }
+            .timer-input {
+                @apply w-24 px-2 py-1 border border-gray-300 rounded text-center;
+            }
+            .error-icon {
+                @apply inline-block w-5 h-5 text-danger mr-1;
+            }
+        }
+    </style>
+</head>
+<body class="bg-gray-100 min-h-screen flex flex-col items-center p-4 md:p-8">
+    <div class="max-w-6xl w-full flex flex-col lg:flex-row gap-8">
+        <!-- 游戏标题和控制区 -->
+        <div class="w-full lg:w-2/3">
+            <h1 class="text-[clamp(1.8rem,4vw,2.5rem)] font-bold text-center text-gray-800 mb-6">数独挑战</h1>
+            
+            <!-- 控制区域 -->
+            <div class="flex flex-wrap gap-4 justify-between items-center mb-6">
+                <div class="flex flex-wrap gap-2">
+                    <button id="start-btn" class="control-btn">
+                        <i class="fa fa-play mr-1"></i> 开始新游戏
+                    </button>
+                    <button id="reset-btn" class="control-btn">
+                        <i class="fa fa-refresh mr-1"></i> 重置
+                    </button>
+                    <button id="erase-btn" class="control-btn">
+                        <i class="fa fa-eraser mr-1"></i> 清除
+                    </button>
+                    <button id="ranking-btn" class="control-btn">
+                        <i class="fa fa-trophy mr-1"></i> 排行榜
+                    </button>
+                    <button id="toggle-speech-btn" class="control-btn">
+                        <i class="fa fa-volume-up mr-1"></i> 语音开关
+                    </button>
+                </div>
+                
+                <div class="flex items-center gap-3">
+                    <div class="text-gray-700 font-medium">
+                        <span id="timer-display">00:00</span>
+                    </div>
+                    <div class="text-gray-700 font-medium text-danger flex items-center">
+                        <span class="error-icon"><i class="fa fa-times-circle"></i></span>
+                        <span>错误: <span id="error-count">0</span></span>
+                    </div>
+                    <div id="countdown-settings" class="hidden items-center gap-2">
+                        <input type="number" id="countdown-input" class="timer-input" min="1" max="60" value="10">
+                        <span class="text-sm text-gray-600">分钟</span>
+                    </div>
+                    <button id="timer-toggle" class="control-btn text-sm px-2">
+                        <i class="fa fa-clock-o mr-1"></i> 倒计时
+                    </button>
+                </div>
+            </div>
+            
+            <!-- 难度选择 -->
+            <div class="mb-6">
+                <label class="block text-gray-700 font-medium mb-2">难度:</label>
+                <div class="flex gap-2 flex-wrap">
+                    <button class="difficulty-btn bg-red-600" data-difficulty="0">大师 (5级)</button>
+                    <button class="difficulty-btn bg-orange-500" data-difficulty="1">困难 (4级)</button>
+                    <button class="difficulty-btn bg-yellow-500" data-difficulty="2">中等 (3级)</button>
+                    <button class="difficulty-btn bg-blue-500" data-difficulty="3">简单 (2级)</button>
+                    <button class="difficulty-btn bg-green-500" data-difficulty="4">入门 (1级)</button>
+                </div>
+            </div>
+            
+            <!-- 数独棋盘 -->
+            <div id="sudoku-board" class="grid grid-cols-9 gap-0 mx-auto w-fit border-2 border-sudoku-thick p-1 select-none">
+                <!-- 数独格子将通过JS动态生成 -->
+            </div>
+        </div>
+        
+        <!-- 侧边数字键盘和说明 -->
+        <div class="w-full lg:w-1/3 flex flex-col items-center justify-start">
+            <h2 class="text-xl font-bold text-gray-800 mb-4">数字键盘</h2>
+            <div class="grid grid-cols-3 gap-2 mb-6">
+                <div class="number-key" data-number="1">1</div>
+                <div class="number-key" data-number="2">2</div>
+                <div class="number-key" data-number="3">3</div>
+                <div class="number-key" data-number="4">4</div>
+                <div class="number-key" data-number="5">5</div>
+                <div class="number-key" data-number="6">6</div>
+                <div class="number-key" data-number="7">7</div>
+                <div class="number-key" data-number="8">8</div>
+                <div class="number-key" data-number="9">9</div>
+            </div>
+            
+            <div class="bg-white p-4 rounded-lg shadow-md w-full max-w-xs">
+                <h3 class="text-lg font-semibold mb-3 text-gray-700">游戏说明</h3>
+                <ul class="text-gray-600 text-sm space-y-2">
+                    <li><i class="fa fa-check-circle text-secondary mr-1"></i> 点击格子选择要填充的位置</li>
+                    <li><i class="fa fa-check-circle text-secondary mr-1"></i> 点击数字键盘输入数字</li>
+                    <li><i class="fa fa-check-circle text-secondary mr-1"></i> 在一个9×9的方格中填入数字1至9，使得每一行、每一列以及每一个3×3的小宫格（共9个）内，数字1至9都不重复</li>
+                    <li><i class="fa fa-check-circle text-secondary mr-1"></i> 可切换正向计时/倒计时模式</li>
+                    <li><i class="fa fa-check-circle text-secondary mr-1"></i> 可选择不同难度</li>
+                    <li><i class="fa fa-check-circle text-secondary mr-1"></i> 可在排行榜内查看历史记录和错误次数</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+    
+    <!-- 胜利提示模态框 -->
+    <div id="win-modal" class="fixed inset-0 bg-black/50 flex items-center justify-center z-50 hidden">
+        <div class="bg-white p-8 rounded-xl text-center max-w-md w-full">
+            <h2 class="text-2xl font-bold text-secondary mb-2">恭喜完成!</h2>
+            <p class="text-gray-600 mb-4">你成功解决了这个数独难题</p>
+            <p class="text-gray-700 mb-2">用时: <span id="win-time" class="font-bold"></span></p>
+            <p class="text-gray-700 mb-6 flex items-center justify-center">
+                <span class="error-icon inline-block mr-2"><i class="fa fa-times-circle"></i></span>
+                错误次数: <span id="win-errors" class="font-bold text-danger"></span>
+            </p>
+            <div class="mb-6">
+                <label class="block text-gray-700 mb-2">输入你的名字:</label>
+                <input type="text" id="player-name" class="px-3 py-2 border border-gray-300 rounded-md w-full" placeholder="你的名字">
+            </div>
+            <button id="save-score-btn" class="bg-primary text-white px-6 py-2 rounded-lg font-medium hover:bg-primary/80 transition-colors">
+                保存成绩
+            </button>
+        </div>
+    </div>
+    
+    <!-- 排行榜模态框 -->
+    <div id="ranking-modal" class="fixed inset-0 bg-black/50 flex items-center justify-center z-50 hidden">
+        <div class="bg-white p-8 rounded-xl max-w-md w-full">
+            <h2 class="text-2xl font-bold text-gray-800 mb-4 text-center">成绩排行榜</h2>
+            <div class="mb-4">
+                <select id="ranking-difficulty" class="w-full px-3 py-2 border border-gray-300 rounded-md">
+                    <option value="all">所有难度</option>
+                    <option value="0">大师 (5级)</option>
+                    <option value="1">困难 (4级)</option>
+                    <option value="2">中等 (3级)</option>
+                    <option value="3">简单 (2级)</option>
+                    <option value="4">入门 (1级)</option>
+                </select>
+            </div>
+            <div id="ranking-list" class="max-h-80 overflow-y-auto space-y-2 mb-6">
+                <!-- 排行榜内容将通过JS动态生成 -->
+            </div>
+            <button id="close-ranking-btn" class="bg-gray-600 text-white px-6 py-2 rounded-lg font-medium hover:bg-gray-700 transition-colors w-full">
+                关闭
+            </button>
+        </div>
+    </div>
+    
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            // 游戏状态变量
+            let sudokuBoard = [];
+            let originalBoard = [];
+            let solutionBoard = [];
+            let selectedCell = null;
+            let isPlaying = false;
+            let timerInterval = null;
+            let timeElapsed = 0;
+            let isCountdown = false;
+            let countdownTime = 600; // 默认10分钟，单位：秒
+            let currentDifficulty = 2; // 默认中等难度
+            let speechEnabled = true; // 语音功能开关
+            let errorCount = 0; // 错误计数器
+            
+            // 语音合成相关变量
+            const speechSynthesis = window.speechSynthesis;
+            let voices = [];
+            let chineseVoice = null;
+            
+            // 难度级别对应的挖空数量（数字越小难度越高）
+            const difficultyLevels = [60, 50, 40, 30, 20];
+            const difficultyNames = ["大师 (5级)", "困难 (4级)", "中等 (3级)", "简单 (2级)", "入门 (1级)"];
+            
+            // 获取DOM元素
+            const sudokuBoardEl = document.getElementById('sudoku-board');
+            const timerDisplay = document.getElementById('timer-display');
+            const errorCountEl = document.getElementById('error-count'); // 错误计数显示元素
+            const timerToggle = document.getElementById('timer-toggle');
+            const countdownSettings = document.getElementById('countdown-settings');
+            const countdownInput = document.getElementById('countdown-input');
+            const startBtn = document.getElementById('start-btn');
+            const resetBtn = document.getElementById('reset-btn');
+            const eraseBtn = document.getElementById('erase-btn');
+            const rankingBtn = document.getElementById('ranking-btn');
+            const toggleSpeechBtn = document.getElementById('toggle-speech-btn');
+            const numberKeys = document.querySelectorAll('.number-key');
+            const difficultyBtns = document.querySelectorAll('[data-difficulty]');
+            const winModal = document.getElementById('win-modal');
+            const winTime = document.getElementById('win-time');
+            const winErrors = document.getElementById('win-errors'); // 胜利模态框中的错误计数
+            const playerNameInput = document.getElementById('player-name');
+            const saveScoreBtn = document.getElementById('save-score-btn');
+            const rankingModal = document.getElementById('ranking-modal');
+            const rankingList = document.getElementById('ranking-list');
+            const rankingDifficulty = document.getElementById('ranking-difficulty');
+            const closeRankingBtn = document.getElementById('close-ranking-btn');
+            
+            // 初始化语音合成
+            function initSpeech() {
+                // 加载可用语音
+                function loadVoices() {
+                    voices = speechSynthesis.getVoices();
+                    // 尝试找到中文语音
+                    chineseVoice = voices.find(voice => 
+                        voice.lang.includes('zh-CN') || 
+                        voice.lang.includes('zh') ||
+                        voice.name.includes('Chinese')
+                    );
+                    
+                    // 如果找不到中文语音，使用默认语音
+                    if (!chineseVoice) {
+                        chineseVoice = voices[0] || null;
+                    }
+                }
+                
+                // 当语音列表加载完成时
+                speechSynthesis.onvoiceschanged = loadVoices;
+                
+                // 初始化加载
+                loadVoices();
+            }
+            
+            // 语音播报函数
+            function speak(text) {
+                // 如果语音功能关闭或浏览器不支持，则不播报
+                if (!speechEnabled || !speechSynthesis) return;
+                
+                // 停止任何正在进行的语音
+                speechSynthesis.cancel();
+                
+                // 创建语音实例
+                const utterance = new SpeechSynthesisUtterance(text);
+                
+                // 设置语音属性
+                utterance.lang = 'zh-CN';
+                utterance.volume = 1; // 音量 (0-1)
+                utterance.rate = 1;   // 语速 (0.1-10)
+                utterance.pitch = 1;  // 音调 (0-2)
+                
+                // 如果找到中文语音，使用它
+                if (chineseVoice) {
+                    utterance.voice = chineseVoice;
+                }
+                
+                // 播放语音
+                speechSynthesis.speak(utterance);
+            }
+            
+            // 初始化数独棋盘
+            function initializeBoard() {
+                sudokuBoardEl.innerHTML = '';
+                sudokuBoard = Array(9).fill().map(() => Array(9).fill(0));
+                originalBoard = Array(9).fill().map(() => Array(9).fill(0));
+                solutionBoard = Array(9).fill().map(() => Array(9).fill(0));
+                
+                // 创建格子元素
+                for (let row = 0; row < 9; row++) {
+                    for (let col = 0; col < 9; col++) {
+                        const cell = document.createElement('div');
+                        cell.classList.add('sudoku-cell');
+                        
+                        // 添加粗边框用于分隔3x3宫格
+                        if ((col + 1) % 3 === 0 && col !== 8) {
+                            cell.classList.add('sudoku-cell-thick-right');
+                        }
+                        if ((row + 1) % 3 === 0 && row !== 8) {
+                            cell.classList.add('sudoku-cell-thick-bottom');
+                        }
+                        
+                        cell.dataset.row = row;
+                        cell.dataset.col = col;
+                        
+                        cell.addEventListener('click', () => selectCell(row, col, cell));
+                        sudokuBoardEl.appendChild(cell);
+                    }
+                }
+            }
+            
+            // 选择单元格
+            function selectCell(row, col, cellElement) {
+                // 只有非初始数字的格子可以被选中
+                if (originalBoard[row][col] !== 0) return;
+                
+                // 移除之前选中单元格的样式
+                if (selectedCell) {
+                    selectedCell.element.classList.remove('bg-primary/20');
+                }
+                
+                // 设置新的选中单元格
+                selectedCell = {
+                    row,
+                    col,
+                    element: cellElement
+                };
+                
+                // 添加选中样式
+                cellElement.classList.add('bg-primary/20');
+                
+                // 已删除行列位置的语音提示
+            }
+            
+            // 生成完整的数独解
+            function generateFullSudoku() {
+                const board = Array(9).fill().map(() => Array(9).fill(0));
+                
+                // 递归填充数独
+                function fillBoard() {
+                    for (let row = 0; row < 9; row++) {
+                        for (let col = 0; col < 9; col++) {
+                            if (board[row][col] === 0) {
+                                // 尝试1-9的随机排列
+                                const numbers = [1, 2, 3, 4, 5, 6, 7, 8, 9].sort(() => Math.random() - 0.5);
+                                
+                                for (const num of numbers) {
+                                    if (isValidMove(board, row, col, num)) {
+                                        board[row][col] = num;
+                                        
+                                        // 递归填充下一个格子
+                                        if (fillBoard()) {
+                                            return true;
+                                        }
+                                        
+                                        // 回溯
+                                        board[row][col] = 0;
+                                    }
+                                }
+                                
+                                // 没有可用数字，回溯
+                                return false;
+                            }
+                        }
+                    }
+                    
+                    // 棋盘已填满
+                    return true;
+                }
+                
+                fillBoard();
+                return board;
+            }
+            
+            // 检查移动是否有效
+            function isValidMove(board, row, col, num) {
+                // 检查行
+                for (let i = 0; i < 9; i++) {
+                    if (board[row][i] === num) return false;
+                }
+                
+                // 检查列
+                for (let i = 0; i < 9; i++) {
+                    if (board[i][col] === num) return false;
+                }
+                
+                // 检查3x3宫格
+                const startRow = Math.floor(row / 3) * 3;
+                const startCol = Math.floor(col / 3) * 3;
+                
+                for (let i = 0; i < 3; i++) {
+                    for (let j = 0; j < 3; j++) {
+                        if (board[startRow + i][startCol + j] === num) return false;
+                    }
+                }
+                
+                return true;
+            }
+            
+            // 挖空生成谜题
+            function createPuzzle(fullBoard, emptyCells) {
+                const puzzle = fullBoard.map(row => [...row]);
+                let cellsToEmpty = emptyCells;
+                
+                while (cellsToEmpty > 0) {
+                    const row = Math.floor(Math.random() * 9);
+                    const col = Math.floor(Math.random() * 9);
+                    
+                    if (puzzle[row][col] !== 0) {
+                        puzzle[row][col] = 0;
+                        cellsToEmpty--;
+                    }
+                }
+                
+                return puzzle;
+            }
+            
+            // 开始新游戏
+            function startNewGame() {
+                // 停止当前计时器
+                if (timerInterval) {
+                    clearInterval(timerInterval);
+                    timerInterval = null;
+                }
+                
+                // 重置时间和错误计数
+                timeElapsed = 0;
+                errorCount = 0;
+                updateTimerDisplay();
+                updateErrorCount();
+                
+                // 生成数独
+                const fullSudoku = generateFullSudoku();
+                solutionBoard = fullSudoku; // 保存解决方案用于验证
+                const emptyCells = difficultyLevels[currentDifficulty];
+                const puzzle = createPuzzle(fullSudoku, emptyCells);
+                
+                // 更新棋盘
+                sudokuBoard = puzzle;
+                originalBoard = puzzle.map(row => [...row]);
+                updateBoardDisplay();
+                
+                // 开始计时
+                isPlaying = true;
+                startTimer();
+                
+                // 语音提示
+                speak(`已开始${difficultyNames[currentDifficulty]}的数独游戏`);
+            }
+            
+            // 更新错误计数显示
+            function updateErrorCount() {
+                errorCountEl.textContent = errorCount;
+            }
+            
+            // 更新棋盘显示
+            function updateBoardDisplay() {
+                const cells = sudokuBoardEl.querySelectorAll('.sudoku-cell');
+                
+                cells.forEach((cell, index) => {
+                    const row = Math.floor(index / 9);
+                    const col = index % 9;
+                    const value = sudokuBoard[row][col];
+                    
+                    cell.textContent = value !== 0 ? value : '';
+                    
+                    // 设置初始数字的样式
+                    if (originalBoard[row][col] !== 0) {
+                        cell.classList.add('text-gray-700', 'font-bold');
+                        cell.classList.remove('text-primary', 'text-danger');
+                    } else {
+                        cell.classList.remove('text-gray-700', 'font-bold');
+                        // 保持用户输入的颜色状态
+                    }
+                });
+            }
+            
+            // 输入数字并播报
+            function inputNumber(number) {
+                if (!selectedCell) return;
+                
+                const { row, col, element } = selectedCell;
+                
+                // 不能修改初始数字
+                if (originalBoard[row][col] !== 0) return;
+                
+                // 更新数值
+                sudokuBoard[row][col] = number;
+                element.textContent = number;
+                element.classList.remove('text-danger');
+                element.classList.add('text-primary');
+                
+                // 检查是否正确并播报结果（格式："数字，正确/错误"）
+                if (number !== solutionBoard[row][col]) {
+                    element.classList.remove('text-primary');
+                    element.classList.add('text-danger');
+                    errorCount++; // 增加错误计数
+                    updateErrorCount(); // 更新错误计数显示
+                    speak(`${number}，错误`); // 修改语音反馈格式
+                } else {
+                    speak(`${number}，正确`); // 修改语音反馈格式
+                }
+                
+                // 检查是否完成
+                checkCompletion();
+            }
+            
+            // 检查是否完成
+            function checkCompletion() {
+                for (let row = 0; row < 9; row++) {
+                    for (let col = 0; col < 9; col++) {
+                        if (sudokuBoard[row][col] === 0) {
+                            return false; // 还有空格子
+                        }
+                        
+                        // 检查每个数字是否与解决方案一致
+                        if (sudokuBoard[row][col] !== solutionBoard[row][col]) {
+                            return false; // 有错误数字
+                        }
+                    }
+                }
+                
+                // 完成了！
+                isPlaying = false;
+                clearInterval(timerInterval);
+                timerInterval = null;
+                
+                // 语音提示完成
+                speak("恭喜你完成了数独挑战！");
+                
+                // 显示胜利模态框，包含错误次数
+                winTime.textContent = formatTime(timeElapsed);
+                winErrors.textContent = errorCount;
+                winModal.classList.remove('hidden');
+                playerNameInput.focus();
+                
+                return true;
+            }
+            
+            // 清除选中单元格的数字
+            function eraseNumber() {
+                if (!selectedCell) return;
+                
+                const { row, col, element } = selectedCell;
+                
+                // 不能清除初始数字
+                if (originalBoard[row][col] !== 0) return;
+                
+                // 清除数值
+                sudokuBoard[row][col] = 0;
+                element.textContent = '';
+                element.classList.remove('text-danger', 'text-primary');
+                
+                // 语音提示
+                speak("已清除");
+            }
+            
+            // 重置当前游戏
+            function resetGame() {
+                // 恢复初始状态
+                sudokuBoard = originalBoard.map(row => [...row]);
+                updateBoardDisplay();
+                
+                // 重置计时器和错误计数
+                if (isPlaying) {
+                    timeElapsed = 0;
+                    errorCount = 0;
+                    updateTimerDisplay();
+                    updateErrorCount();
+                    
+                    if (timerInterval) {
+                        clearInterval(timerInterval);
+                        timerInterval = null;
+                    }
+                    
+                    startTimer();
+                }
+                
+                // 语音提示
+                speak("游戏已重置");
+            }
+            
+            // 开始计时器
+            function startTimer() {
+                if (timerInterval) {
+                    clearInterval(timerInterval);
+                }
+                
+                if (isCountdown) {
+                    // 倒计时模式 - 使用用户设置的时间
+                    countdownTime = parseInt(countdownInput.value) * 60;
+                    timeElapsed = countdownTime;
+                    timerInterval = setInterval(() => {
+                        timeElapsed--;
+                        updateTimerDisplay();
+                        
+                        // 倒计时结束
+                        if (timeElapsed <= 0) {
+                            clearInterval(timerInterval);
+                            timerInterval = null;
+                            isPlaying = false;
+                            speak("时间到！游戏结束。");
+                            alert('时间到！游戏结束。');
+                        } 
+                        // 剩余10秒提醒
+                        else if (timeElapsed === 10) {
+                            speak("剩余10秒");
+                        }
+                    }, 1000);
+                } else {
+                    // 正向计时模式
+                    timeElapsed = 0;
+                    timerInterval = setInterval(() => {
+                        timeElapsed++;
+                        updateTimerDisplay();
+                    }, 1000);
+                }
+            }
+            
+            // 更新计时器显示
+            function updateTimerDisplay() {
+                timerDisplay.textContent = formatTime(timeElapsed);
+            }
+            
+            // 格式化时间显示
+            function formatTime(seconds) {
+                const mins = Math.floor(seconds / 60);
+                const secs = seconds % 60;
+                return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+            }
+            
+            // 切换计时模式
+            function toggleTimerMode() {
+                isCountdown = !isCountdown;
+                
+                if (isCountdown) {
+                    timerToggle.innerHTML = '<i class="fa fa-clock-o mr-1"></i> 正向计时';
+                    countdownSettings.classList.remove('hidden');
+                    countdownSettings.classList.add('flex');
+                    speak("已切换到倒计时模式");
+                } else {
+                    timerToggle.innerHTML = '<i class="fa fa-clock-o mr-1"></i> 倒计时';
+                    countdownSettings.classList.remove('flex');
+                    countdownSettings.classList.add('hidden');
+                    speak("已切换到正向计时模式");
+                }
+                
+                // 如果游戏正在进行，重启计时器
+                if (isPlaying) {
+                    clearInterval(timerInterval);
+                    timerInterval = null;
+                    startTimer();
+                }
+            }
+            
+            // 切换语音功能
+            function toggleSpeech() {
+                speechEnabled = !speechEnabled;
+                
+                if (speechEnabled) {
+                    toggleSpeechBtn.innerHTML = '<i class="fa fa-volume-up mr-1"></i> 语音开关';
+                    speak("语音功能已开启");
+                } else {
+                    toggleSpeechBtn.innerHTML = '<i class="fa fa-volume-off mr-1"></i> 语音开关';
+                    // 停止任何正在播放的语音
+                    speechSynthesis.cancel();
+                }
+            }
+            
+            // 设置难度
+            function setDifficulty(difficulty) {
+                currentDifficulty = difficulty;
+                
+                // 更新按钮样式
+                difficultyBtns.forEach(btn => {
+                    btn.classList.remove('ring-2', 'ring-offset-2', 'ring-primary');
+                });
+                event.currentTarget.classList.add('ring-2', 'ring-offset-2', 'ring-primary');
+                
+                // 语音提示难度
+                speak(`已选择${difficultyNames[difficulty]}`);
+                
+                // 如果游戏不在进行中，开始新游戏
+                if (!isPlaying) {
+                    startNewGame();
+                }
+            }
+            
+            // 保存成绩到本地存储
+            function saveScore() {
+                const playerName = playerNameInput.value.trim() || '匿名玩家';
+                const timeInSeconds = timeElapsed;
+                const difficulty = currentDifficulty;
+                
+                // 从本地存储获取现有成绩
+                let scores = JSON.parse(localStorage.getItem('sudokuScores') || '[]');
+                
+                // 添加新成绩，包含错误次数
+                scores.push({
+                    name: playerName,
+                    time: timeInSeconds,
+                    difficulty: difficulty,
+                    errors: errorCount, // 保存错误次数
+                    date: new Date().toISOString()
+                });
+                
+                // 保存回本地存储
+                localStorage.setItem('sudokuScores', JSON.stringify(scores));
+                
+                // 隐藏胜利模态框
+                winModal.classList.add('hidden');
+                
+                // 语音提示
+                speak(`恭喜${playerName}，成绩已保存`);
+                
+                // 显示排行榜
+                showRanking();
+            }
+            
+            // 显示排行榜
+            function showRanking() {
+                const selectedDifficulty = rankingDifficulty.value;
+                
+                // 从本地存储获取成绩
+                let scores = JSON.parse(localStorage.getItem('sudokuScores') || '[]');
+                
+                // 根据选择的难度筛选成绩
+                if (selectedDifficulty !== 'all') {
+                    scores = scores.filter(score => score.difficulty === parseInt(selectedDifficulty));
+                }
+                
+                // 按时间排序（升序，时间越短越好），时间相同则按错误次数排序
+                scores.sort((a, b) => {
+                    if (a.time === b.time) {
+                        return a.errors - b.errors; // 错误次数少的排在前面
+                    }
+                    return a.time - b.time;
+                });
+                
+                // 只显示前10名
+                const topScores = scores.slice(0, 10);
+                
+                // 更新排行榜显示
+                rankingList.innerHTML = '';
+                
+                if (topScores.length === 0) {
+                    rankingList.innerHTML = '<div class="text-center py-4 text-gray-500">暂无成绩记录</div>';
+                    return;
+                }
+                
+                topScores.forEach((score, index) => {
+                    const scoreEl = document.createElement('div');
+                    scoreEl.className = 'flex justify-between items-center p-2 border-b border-gray-100';
+                    
+                    // 前三名添加特殊样式
+                    let rankClass = '';
+                    if (index === 0) rankClass = 'text-yellow-500 font-bold';
+                    else if (index === 1) rankClass = 'text-gray-400 font-bold';
+                    else if (index === 2) rankClass = 'text-amber-700 font-bold';
+                    
+                    scoreEl.innerHTML = `
+                        <div class="flex items-center">
+                            <span class="w-8 ${rankClass}">#${index + 1}</span>
+                            <span class="ml-2">${score.name}</span>
+                        </div>
+                        <div class="flex items-center">
+                            <span class="mr-2 text-sm px-2 py-1 bg-gray-100 rounded">${difficultyNames[score.difficulty]}</span>
+                            <span class="mr-4 font-medium">${formatTime(score.time)}</span>
+                            <span class="text-danger text-sm flex items-center">
+                                <i class="fa fa-times-circle mr-1"></i> ${score.errors}
+                            </span>
+                        </div>
+                    `;
+                    
+                    rankingList.appendChild(scoreEl);
+                });
+                
+                // 显示排行榜模态框
+                rankingModal.classList.remove('hidden');
+            }
+            
+            // 事件监听
+            startBtn.addEventListener('click', startNewGame);
+            resetBtn.addEventListener('click', resetGame);
+            eraseBtn.addEventListener('click', eraseNumber);
+            timerToggle.addEventListener('click', toggleTimerMode);
+            toggleSpeechBtn.addEventListener('click', toggleSpeech);
+            saveScoreBtn.addEventListener('click', saveScore);
+            rankingBtn.addEventListener('click', showRanking);
+            closeRankingBtn.addEventListener('click', () => {
+                rankingModal.classList.add('hidden');
+            });
+            rankingDifficulty.addEventListener('change', showRanking);
+            
+            // 数字键盘事件
+            numberKeys.forEach(key => {
+                key.addEventListener('click', () => {
+                    const number = parseInt(key.dataset.number);
+                    inputNumber(number);
+                });
+            });
+            
+            // 难度选择事件
+            difficultyBtns.forEach(btn => {
+                btn.addEventListener('click', () => {
+                    setDifficulty(parseInt(btn.dataset.difficulty));
+                });
+            });
+            
+            // 键盘输入支持
+            document.addEventListener('keydown', (e) => {
+                // 数字键 1-9
+                if (e.key >= '1' && e.key <= '9') {
+                    inputNumber(parseInt(e.key));
+                }
+                // 删除键
+                else if (e.key === 'Backspace' || e.key === 'Delete') {
+                    eraseNumber();
+                }
+            });
+            
+            // 点击模态框外部关闭
+            winModal.addEventListener('click', (e) => {
+                if (e.target === winModal) {
+                    winModal.classList.add('hidden');
+                }
+            });
+            
+            rankingModal.addEventListener('click', (e) => {
+                if (e.target === rankingModal) {
+                    rankingModal.classList.add('hidden');
+                }
+            });
+            
+            // 初始化游戏和语音
+            initSpeech();
+            initializeBoard();
+            // 默认选中中等难度
+            difficultyBtns[2].classList.add('ring-2', 'ring-offset-2', 'ring-primary');
+            
+            // 初始语音提示
+            setTimeout(() => {
+                speak("欢迎来到数独挑战游戏，请点击开始新游戏");
+            }, 1000);
+        });
+    </script>
+</body>
+</html>
+    
